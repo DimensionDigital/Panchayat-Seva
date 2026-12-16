@@ -1,0 +1,36 @@
+{
+  "name": "panchayat-seva",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Internal demonstration of a WhatsApp-first Panchayat citizen service pilot. Synthetic records only.",
+  "engines": {
+    "node": ">=22 <27"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "secrets:generate": "node scripts/generate-secrets.mjs",
+    "dev": "npm run build --workspace=@panchayat/contracts && npm run build --workspace=@panchayat/api && concurrently -n tsc,api,admin,proxy -c blue,cyan,green,magenta \"npm run dev --workspace=@panchayat/api\" \"npm run start:watch --workspace=@panchayat/api\" \"npm run dev --workspace=@panchayat/admin\" \"npm run webhook-proxy\"",
+    "dev:api": "npm run build --workspace=@panchayat/contracts && npm run dev --workspace=@panchayat/api",
+    "dev:admin": "npm run dev --workspace=@panchayat/admin",
+    "webhook-proxy": "node infra/webhook-proxy/server.mjs",
+    "build": "npm run build --workspace=@panchayat/contracts && npm run build --workspace=@panchayat/api && npm run build --workspace=@panchayat/admin",
+    "test": "npm run test --workspace=@panchayat/api",
+    "db:generate": "npm run db:generate --workspace=@panchayat/api",
+    "db:migrate": "npm run db:migrate --workspace=@panchayat/api",
+    "db:seed": "npm run db:seed --workspace=@panchayat/api",
+    "demo:reset": "npm run demo:reset --workspace=@panchayat/api --",
+    "admin:rotate": "npm run admin:rotate --workspace=@panchayat/api --",
+    "start:api": "npm run start --workspace=@panchayat/api",
+    "start:admin": "npm run start --workspace=@panchayat/admin"
+  },
+  "devDependencies": {
+    "concurrently": "9.2.5"
+  },
+  "overrides": {
+    "effect": "3.22.1",
+    "shell-quote": "1.12.0"
+  }
+}

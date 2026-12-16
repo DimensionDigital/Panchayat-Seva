@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", "Nirmala UI", sans-serif;
+  --color-ink: #1c2b24;
+  --color-paper: #f3f0e8;
+  --color-pine: #1d4a38;
+  --color-pine-dark: #143528;
+  --color-line: #d8d2c6;
+  --color-card: #fffcf7;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}

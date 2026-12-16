@@ -1,0 +1,69 @@
+# Local demonstration stack.
+# PostgreSQL, the API, and the admin dashboard bind to loopback.
+# The webhook proxy publishes only /webhook/whatsapp.
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: panchayat
+      POSTGRES_PASSWORD: demo-only-local-db-password
+      POSTGRES_DB: panchayat_seva
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - panchayat_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U panchayat -d panchayat_seva"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  webhook-proxy:
+    image: nginx:1.27-alpine
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./infra/webhook-proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+    profiles:
+      - full
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    env_file:
+      - .env
+    environment:
+      API_HOST: 0.0.0.0
+      API_BIND_CONTAINER: "true"
+      DATABASE_URL: postgresql://panchayat:demo-only-local-db-password@postgres:5432/panchayat_seva?schema=public
+      MEDIA_STORAGE_PATH: /data/evidence
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - evidence:/data/evidence
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - full
+
+  admin:
+    build:
+      context: .
+      dockerfile: infra/docker/admin.Dockerfile
+    environment:
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:3001
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+    profiles:
+      - full
+
+volumes:
+  panchayat_pgdata:
+  evidence:

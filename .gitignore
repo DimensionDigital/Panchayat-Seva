@@ -1,0 +1,17 @@
+node_modules
+dist
+.next
+out
+coverage
+*.log
+.env
+.env.local
+.env.*.local
+secrets
+storage
+apps/api/src/generated
+apps/api/generated
+apps/api/dist
+**/*.tsbuildinfo
+.DS_Store
+Thumbs.db

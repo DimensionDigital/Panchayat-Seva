@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+**/.next
+**/dist
+**/generated
+.env
+.env.*
+secrets
+storage
+.git
+*.tsbuildinfo
+*.log
+coverage
+agent-transcripts

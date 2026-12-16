@@ -1,0 +1,653 @@
+// Synthetic demonstration schema. Every citizen-facing record is demonstration data.
+// This is not an official Panchayati Raj database.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Language {
+  en
+  or
+}
+
+enum AdminRole {
+  demo_admin
+  grievance_officer
+  board_viewer
+}
+
+enum ApplicationStatus {
+  submitted
+  under_verification
+  approved
+  rejected
+  completed
+}
+
+enum GrievanceStatus {
+  submitted
+  assigned
+  in_progress
+  resolved
+  closed
+}
+
+enum GrievanceMode {
+  registered
+  anonymous
+}
+
+enum EvidenceStatus {
+  pending
+  attached
+  rejected
+  deleted
+}
+
+enum AuthChallengeStatus {
+  created
+  pending
+  verified
+  consumed
+  expired
+  failed
+  locked
+  revoked
+}
+
+enum ApplicantSessionStatus {
+  active
+  expired
+  revoked
+}
+
+enum ConsentDecision {
+  granted
+  declined
+}
+
+enum SessionStatus {
+  active
+  expired
+  closed
+}
+
+enum InboundStatus {
+  accepted
+  processing
+  processed
+  ignored
+  failed
+}
+
+enum OutboundStatus {
+  pending
+  sending
+  sent
+  failed
+  deferred
+  cancelled
+}
+
+enum NotificationStatus {
+  queued
+  sent
+  deferred
+  failed
+  skipped
+}
+
+enum SupportStatus {
+  open
+  acknowledged
+}
+
+model DemoCitizen {
+  id                 String    @id @default(uuid()) @db.Uuid
+  code               String    @unique
+  fullNameEn         String    @map("full_name_en")
+  fullNameOr         String    @map("full_name_or")
+  careOfEn           String    @map("care_of_en")
+  careOfOr           String    @map("care_of_or")
+  villageId          String    @map("village_id")
+  village            Village   @relation(fields: [villageId], references: [id])
+  dataOrigin         String    @default("synthetic_demonstration") @map("data_origin")
+  registeredWaId     String?   @map("registered_wa_id")
+  registeredMobile   String?   @map("registered_mobile")
+  language           Language?
+  notificationsOptIn Boolean   @default(true) @map("notifications_opt_in")
+  registeredAt       DateTime? @map("registered_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  testers            AuthorizedTester[]
+  applications       ApplicationRecord[]
+  benefits           BeneficiaryRecord[]
+  grievances         Grievance[]
+  consents           ConsentRecord[]
+  notifications      Notification[]
+  supportRequests    SupportRequest[]
+  evidence           EvidenceAttachment[]
+  authChallenges     AuthChallenge[]
+  applicantSessions  ApplicantSession[]
+
+  @@index([registeredWaId])
+  @@index([registeredMobile])
+  @@map("demo_citizens")
+}
+
+model AuthorizedTester {
+  id         String       @id @default(uuid()) @db.Uuid
+  waId       String       @unique @map("wa_id")
+  label      String
+  citizenId  String?      @map("citizen_id") @db.Uuid
+  citizen    DemoCitizen? @relation(fields: [citizenId], references: [id])
+  enabled    Boolean      @default(true)
+  dataOrigin String       @default("synthetic_demonstration") @map("data_origin")
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("authorized_testers")
+}
+
+model AuthChallenge {
+  id             String              @id @default(uuid()) @db.Uuid
+  waId           String              @map("wa_id")
+  citizenId      String              @map("citizen_id") @db.Uuid
+  citizen        DemoCitizen         @relation(fields: [citizenId], references: [id], onDelete: Cascade)
+  purpose        String
+  provider       String
+  status         AuthChallengeStatus @default(pending)
+  attemptCount   Int                 @default(0) @map("attempt_count")
+  maxAttempts    Int                 @map("max_attempts")
+  resumeWorkflow String?             @map("resume_workflow")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt      DateTime            @map("expires_at") @db.Timestamptz(6)
+  consumedAt     DateTime?           @map("consumed_at") @db.Timestamptz(6)
+
+  @@index([waId, status])
+  @@index([citizenId])
+  @@map("auth_challenges")
+}
+
+model ApplicantSession {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  waId               String                 @map("wa_id")
+  citizenId          String                 @map("citizen_id") @db.Uuid
+  citizen            DemoCitizen            @relation(fields: [citizenId], references: [id], onDelete: Cascade)
+  provider           String
+  assurance          String                 @default("otp")
+  generation         Int                    @default(1)
+  status             ApplicantSessionStatus @default(active)
+  verifiedAt         DateTime               @default(now()) @map("verified_at") @db.Timestamptz(6)
+  lastActivityAt     DateTime               @default(now()) @map("last_activity_at") @db.Timestamptz(6)
+  idleExpiresAt      DateTime               @map("idle_expires_at") @db.Timestamptz(6)
+  absoluteExpiresAt  DateTime               @map("absolute_expires_at") @db.Timestamptz(6)
+  revokedAt          DateTime?              @map("revoked_at") @db.Timestamptz(6)
+
+  @@index([waId, status])
+  @@index([citizenId])
+  @@map("applicant_sessions")
+}
+
+model ConsentRecord {
+  id            String          @id @default(uuid()) @db.Uuid
+  waId          String          @map("wa_id")
+  citizenId     String?         @map("citizen_id") @db.Uuid
+  citizen       DemoCitizen?    @relation(fields: [citizenId], references: [id])
+  decision      ConsentDecision
+  language      Language
+  noticeVersion String          @map("notice_version")
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([waId, createdAt])
+  @@map("consent_records")
+}
+
+model ConversationSession {
+  id                String        @id
+  waId              String        @map("wa_id")
+  citizenId         String?       @map("citizen_id") @db.Uuid
+  language          Language      @default(en)
+  workflowKey       String        @map("workflow_key")
+  workflowVersion   Int           @map("workflow_version")
+  currentNodeId     String        @map("current_node_id")
+  context           Json
+  backStack         Json          @map("back_stack")
+  status            SessionStatus @default(active)
+  lastActivityAt    DateTime      @map("last_activity_at") @db.Timestamptz(6)
+  expiresAt         DateTime      @map("expires_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([waId, status])
+  @@map("conversation_sessions")
+}
+
+model WorkflowDefinition {
+  key        String   @map("workflow_key")
+  version    Int
+  definition Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([key, version])
+  @@map("workflow_definitions")
+}
+
+model District {
+  id          String  @id
+  nameEn      String  @map("name_en")
+  nameOr      String  @map("name_or")
+  listTitleEn String  @map("list_title_en")
+  listTitleOr String  @map("list_title_or")
+  dataOrigin  String  @default("synthetic_demonstration") @map("data_origin")
+  blocks      Block[]
+
+  @@map("districts")
+}
+
+model Block {
+  id         String   @id
+  districtId String   @map("district_id")
+  district   District @relation(fields: [districtId], references: [id])
+  nameEn      String   @map("name_en")
+  nameOr      String   @map("name_or")
+  listTitleEn String   @map("list_title_en")
+  listTitleOr String   @map("list_title_or")
+  noteEn      String   @map("note_en")
+  noteOr      String   @map("note_or")
+  dataOrigin String   @default("synthetic_demonstration") @map("data_origin")
+  gramPanchayats GramPanchayat[]
+
+  @@index([districtId])
+  @@map("blocks")
+}
+
+model GramPanchayat {
+  id         String  @id
+  blockId    String  @map("block_id")
+  block      Block   @relation(fields: [blockId], references: [id])
+  nameEn      String  @map("name_en")
+  nameOr      String  @map("name_or")
+  listTitleEn String  @map("list_title_en")
+  listTitleOr String  @map("list_title_or")
+  dataOrigin  String  @default("synthetic_demonstration") @map("data_origin")
+  villages    Village[]
+
+  @@index([blockId])
+  @@map("gram_panchayats")
+}
+
+model Village {
+  id              String         @id
+  gramPanchayatId String         @map("gram_panchayat_id")
+  gramPanchayat   GramPanchayat  @relation(fields: [gramPanchayatId], references: [id])
+  nameEn          String         @map("name_en")
+  nameOr          String         @map("name_or")
+  listTitleEn     String         @map("list_title_en")
+  listTitleOr     String         @map("list_title_or")
+  dataOrigin      String         @default("synthetic_demonstration") @map("data_origin")
+  citizens        DemoCitizen[]
+  grievances      Grievance[]
+
+  @@index([gramPanchayatId])
+  @@map("villages")
+}
+
+model Scheme {
+  id            String  @id
+  code          String  @unique
+  nameEn        String  @map("name_en")
+  nameOr        String  @map("name_or")
+  listTitleEn   String  @map("list_title_en")
+  listTitleOr   String  @map("list_title_or")
+  descriptionEn String  @map("description_en") @db.Text
+  descriptionOr String  @map("description_or") @db.Text
+  version       Int
+  questions     Json
+  rules         Json
+  active        Boolean @default(true)
+  dataOrigin    String  @default("synthetic_demonstration") @map("data_origin")
+  applications  ApplicationRecord[]
+
+  @@map("schemes")
+}
+
+model ApplicationRecord {
+  id          String            @id @default(uuid()) @db.Uuid
+  reference   String            @unique
+  citizenId   String            @map("citizen_id") @db.Uuid
+  citizen     DemoCitizen       @relation(fields: [citizenId], references: [id])
+  schemeId    String            @map("scheme_id")
+  scheme      Scheme            @relation(fields: [schemeId], references: [id])
+  status      ApplicationStatus
+  remarksEn   String            @map("remarks_en") @db.Text
+  remarksOr   String            @map("remarks_or") @db.Text
+  submittedAt DateTime          @map("submitted_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @map("updated_at") @db.Timestamptz(6)
+  dataOrigin  String            @default("synthetic_demonstration") @map("data_origin")
+
+  @@index([citizenId])
+  @@map("application_records")
+}
+
+model Facility {
+  code         String  @id
+  nameEn       String  @map("name_en")
+  nameOr       String  @map("name_or")
+  descriptionEn String @map("description_en")
+  descriptionOr String @map("description_or")
+  available    Boolean @default(true)
+  dataOrigin   String  @default("synthetic_demonstration") @map("data_origin")
+  benefits     BeneficiaryRecord[]
+
+  @@map("facilities")
+}
+
+model BeneficiaryRecord {
+  id             String    @id @default(uuid()) @db.Uuid
+  citizenId      String    @map("citizen_id") @db.Uuid
+  citizen        DemoCitizen @relation(fields: [citizenId], references: [id])
+  facilityCode   String    @map("facility_code")
+  facility       Facility  @relation(fields: [facilityCode], references: [code])
+  reference      String
+  deliveryStatus String    @map("delivery_status")
+  deliveredOn    DateTime? @map("delivered_on") @db.Date
+  notesEn        String    @map("notes_en")
+  notesOr        String    @map("notes_or")
+  dataOrigin     String    @default("synthetic_demonstration") @map("data_origin")
+
+  @@unique([citizenId, facilityCode])
+  @@index([citizenId])
+  @@map("beneficiary_records")
+}
+
+model Authority {
+  id         String  @id
+  nameEn     String  @map("name_en")
+  nameOr     String  @map("name_or")
+  categories String[]
+  dataOrigin String  @default("synthetic_demonstration") @map("data_origin")
+  grievances Grievance[]
+
+  @@map("authorities")
+}
+
+model Grievance {
+  id              String          @id @default(uuid()) @db.Uuid
+  reference       String          @unique
+  mode            GrievanceMode   @default(registered)
+  dedupeKey       String          @unique @map("dedupe_key")
+  citizenId       String?         @map("citizen_id") @db.Uuid
+  citizen         DemoCitizen?    @relation(fields: [citizenId], references: [id])
+  category        String
+  districtId      String          @map("district_id")
+  blockId         String          @map("block_id")
+  gramPanchayatId String          @map("gram_panchayat_id")
+  villageId       String          @map("village_id")
+  village         Village         @relation(fields: [villageId], references: [id])
+  description     String          @db.Text
+  status          GrievanceStatus @default(submitted)
+  authorityId     String?         @map("authority_id")
+  authority       Authority?      @relation(fields: [authorityId], references: [id])
+  idempotencyKey  String          @map("idempotency_key")
+  publicRemarks   String          @default("") @map("public_remarks") @db.Text
+  internalRemarks String          @default("") @map("internal_remarks") @db.Text
+  dataOrigin      String          @default("synthetic_demonstration") @map("data_origin")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  events   GrievanceEvent[]
+  evidence EvidenceAttachment[]
+  channel  GrievanceChannel?
+
+  @@index([status, updatedAt])
+  @@index([citizenId])
+  @@map("grievances")
+}
+
+model GrievanceChannel {
+  grievanceId String    @id @map("grievance_id") @db.Uuid
+  grievance   Grievance @relation(fields: [grievanceId], references: [id], onDelete: Cascade)
+  senderKey   String    @map("sender_key")
+  waId        String    @map("wa_id")
+  language    Language
+
+  @@index([senderKey])
+  @@map("grievance_channels")
+}
+
+model GrievanceEvent {
+  id             String           @id @default(uuid()) @db.Uuid
+  grievanceId    String           @map("grievance_id") @db.Uuid
+  grievance      Grievance        @relation(fields: [grievanceId], references: [id])
+  fromStatus     GrievanceStatus? @map("from_status")
+  toStatus       GrievanceStatus  @map("to_status")
+  publicRemark   String           @default("") @map("public_remark") @db.Text
+  internalRemark String           @default("") @map("internal_remark") @db.Text
+  actorAdminId   String?          @map("actor_admin_id") @db.Uuid
+  actorAdmin     AdminUser?       @relation(fields: [actorAdminId], references: [id])
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([grievanceId, createdAt])
+  @@map("grievance_events")
+}
+
+model EvidenceAttachment {
+  id           String         @id @default(uuid()) @db.Uuid
+  grievanceId  String?        @map("grievance_id") @db.Uuid
+  grievance    Grievance?     @relation(fields: [grievanceId], references: [id])
+  citizenId    String?        @map("citizen_id") @db.Uuid
+  citizen      DemoCitizen?   @relation(fields: [citizenId], references: [id])
+  storageName  String         @unique @map("storage_name")
+  mimeType     String         @map("mime_type")
+  sizeBytes    Int            @map("size_bytes")
+  sha256       String
+  status       EvidenceStatus @default(pending)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([grievanceId])
+  @@map("evidence_attachments")
+}
+
+model AdminUser {
+  id           String         @id @default(uuid()) @db.Uuid
+  username     String         @unique
+  passwordHash String         @map("password_hash")
+  role         AdminRole
+  displayName  String         @map("display_name")
+  disabled     Boolean        @default(false)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  sessions     AdminSession[]
+  events       GrievanceEvent[]
+
+  @@map("admin_users")
+}
+
+model AdminSession {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  user          AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String    @unique @map("token_hash")
+  csrfTokenHash String    @map("csrf_token_hash")
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@map("admin_sessions")
+}
+
+model InboundEvent {
+  id              String        @id @default(uuid()) @db.Uuid
+  wamid           String        @unique
+  waId            String        @default("") @map("wa_id")
+  phoneNumberId   String        @default("") @map("phone_number_id")
+  kind            String
+  messageType     String?       @map("message_type")
+  textBody        String?       @map("text_body") @db.Text
+  actionId        String?       @map("action_id")
+  mediaId         String?       @map("media_id")
+  mediaMime       String?       @map("media_mime")
+  statusValue     String?       @map("status_value")
+  statusMessageId String?       @map("status_message_id")
+  processing      InboundStatus @default(accepted)
+  attempts        Int           @default(0)
+  receivedAt      DateTime      @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt     DateTime?     @map("processed_at") @db.Timestamptz(6)
+  error           String?
+
+  @@index([processing, receivedAt])
+  @@map("inbound_events")
+}
+
+model OutboundMessage {
+  id                String         @id @default(uuid()) @db.Uuid
+  waId              String         @map("wa_id")
+  kind              String
+  payload           Json
+  status            OutboundStatus @default(pending)
+  attempts          Int            @default(0)
+  nextAttemptAt     DateTime       @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  providerMessageId String?        @map("provider_message_id")
+  lastError         String?        @map("last_error")
+  notificationId    String?        @map("notification_id") @db.Uuid
+  notification      Notification?  @relation(fields: [notificationId], references: [id])
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, nextAttemptAt])
+  @@map("outbound_messages")
+}
+
+model Notification {
+  id          String             @id @default(uuid()) @db.Uuid
+  citizenId   String?            @map("citizen_id") @db.Uuid
+  citizen     DemoCitizen?       @relation(fields: [citizenId], references: [id])
+  type        String
+  status      NotificationStatus
+  summary     String
+  windowOpen  Boolean            @map("window_open")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  outbound    OutboundMessage[]
+
+  @@index([citizenId, createdAt])
+  @@index([status])
+  @@map("notifications")
+}
+
+model DeliveryReceipt {
+  id                String   @id @default(uuid()) @db.Uuid
+  providerMessageId String   @unique @map("provider_message_id")
+  status            String
+  statusAt          DateTime @map("status_at") @db.Timestamptz(6)
+  recipientWaId     String   @map("recipient_wa_id")
+  errorCode         String?  @map("error_code")
+
+  @@map("delivery_receipts")
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorType  String   @map("actor_type")
+  actorId    String   @default("") @map("actor_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @default("") @map("entity_id")
+  metadata   Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_events")
+}
+
+model SupportRequest {
+  id        String        @id @default(uuid()) @db.Uuid
+  reference String        @unique
+  waId      String        @map("wa_id")
+  citizenId String?       @map("citizen_id") @db.Uuid
+  citizen   DemoCitizen?  @relation(fields: [citizenId], references: [id])
+  language  Language
+  summary   String
+  status    SupportStatus @default(open)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@map("support_requests")
+}
+
+model ChannelWindow {
+  waId          String   @id @map("wa_id")
+  lastInboundAt DateTime @map("last_inbound_at") @db.Timestamptz(6)
+
+  @@map("channel_windows")
+}
+
+model RateLimitBucket {
+  id          String   @id @default(uuid()) @db.Uuid
+  bucketKey     String    @map("bucket_key")
+  windowStart   DateTime  @map("window_start") @db.Timestamptz(6)
+  count         Int       @default(0)
+  cooldownUntil DateTime? @map("cooldown_until") @db.Timestamptz(6)
+  strikes       Int       @default(0)
+  warned        Boolean   @default(false)
+
+  @@unique([bucketKey, windowStart])
+  @@map("rate_limit_buckets")
+}
+
+enum FaqPublishStatus {
+  draft
+  approved
+  published
+  archived
+}
+
+model FaqCategory {
+  id        String     @id
+  sortOrder Int        @map("sort_order")
+  titleEn   String     @map("title_en")
+  titleOr   String     @map("title_or")
+  active    Boolean    @default(true)
+  entries   FaqEntry[]
+
+  @@map("faq_categories")
+}
+
+model FaqEntry {
+  id              String           @id
+  categoryId      String           @map("category_id")
+  category        FaqCategory      @relation(fields: [categoryId], references: [id])
+  sortOrder       Int              @map("sort_order")
+  questionEn      String           @map("question_en") @db.Text
+  questionOr      String           @map("question_or") @db.Text
+  listTitleEn     String           @map("list_title_en")
+  listTitleOr     String           @map("list_title_or")
+  answerEn        String?          @map("answer_en") @db.Text
+  answerOr        String?          @map("answer_or") @db.Text
+  aliases         Json             @default("[]")
+  keywords        Json             @default("[]")
+  authRequired    Boolean          @default(false) @map("auth_required")
+  relatedWorkflow String?          @map("related_workflow")
+  status          FaqPublishStatus @default(draft)
+  version         Int              @default(1)
+  active          Boolean          @default(true)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([categoryId, sortOrder])
+  @@index([status, active])
+  @@map("faq_entries")
+}
+
+model FaqAskLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  faqId     String?  @map("faq_id")
+  matched   Boolean  @default(false)
+  language  Language
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@map("faq_ask_logs")
+}
