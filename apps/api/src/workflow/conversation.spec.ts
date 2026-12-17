@@ -486,6 +486,56 @@ Description: The village drain has been blocked for four days near the school.`,
     assert.equal(await store.countGrievances("citizen-1"), 0);
   });
 
+  it("accepts typed district, block, and village names outside the sample list", async () => {
+    const { store, chat } = service();
+    let messages = await openMenu(chat);
+    messages = await chat.handle({ waId: WA_A, input: press(messages, "anonymous") });
+    messages = await chat.handle({ waId: WA_A, input: press(messages, "template") });
+    messages = await chat.handle({
+      waId: WA_A,
+      input: {
+        kind: "text",
+        text: `Category:Other
+District:bargarh
+Block:barpali
+Gram Panchayat:barpali
+Village:barplai
+Description:mla issue in the local problem`,
+      },
+    });
+    assert.match(bodies(messages), /photograph|Skip/i);
+    assert.doesNotMatch(bodies(messages), /not a demonstration/i);
+    messages = await chat.handle({ waId: WA_A, input: press(messages, "skip") });
+    assert.match(bodies(messages), /District: bargarh/);
+    assert.match(bodies(messages), /Block: barpali/);
+    assert.match(bodies(messages), /Gram Panchayat: barpali/);
+    assert.match(bodies(messages), /Village: barplai/);
+    messages = await chat.handle({ waId: WA_A, input: press(messages, "confirm") });
+    assert.match(bodies(messages), /Complaint ID: GRV-/);
+    assert.equal(await store.countGrievances(), 1);
+  });
+
+  it("accepts typed places during step-by-step location questions", async () => {
+    const { chat } = service();
+    let messages = await openMenu(chat);
+    messages = await chat.handle({ waId: WA_A, input: press(messages, "anonymous") });
+    messages = await chat.handle({ waId: WA_A, input: press(messages, "guided") });
+    messages = await chat.handle({ waId: WA_A, input: press(messages, "cat.other") });
+    messages = await chat.handle({ waId: WA_A, input: { kind: "text", text: "Bargarh" } });
+    assert.match(bodies(messages), /block/i);
+    messages = await chat.handle({ waId: WA_A, input: { kind: "text", text: "Barpali" } });
+    messages = await chat.handle({ waId: WA_A, input: { kind: "text", text: "Barpali GP" } });
+    messages = await chat.handle({ waId: WA_A, input: { kind: "text", text: "Barplai" } });
+    assert.match(bodies(messages), /describe your problem/i);
+    messages = await chat.handle({
+      waId: WA_A,
+      input: { kind: "text", text: "The local road near the school has been broken for a week." },
+    });
+    messages = await chat.handle({ waId: WA_A, input: press(messages, "skip") });
+    assert.match(bodies(messages), /District: Bargarh/);
+    assert.match(bodies(messages), /Village: Barplai/);
+  });
+
   it("keeps anonymous complaints manual for registered citizens", async () => {
     const { store, chat } = service();
     let messages = await authenticatedMenu(chat);

@@ -8,6 +8,7 @@ This is an internal demonstration. It does not claim CERT-In approval, DPDP cert
 - The API binds to `127.0.0.1` unless `API_BIND_CONTAINER=true`, which Docker uses because Compose publishes that port only on loopback.
 - Webhook signatures use HMAC-SHA256 and a constant-time compare on the raw body.
 - Only mapped test recipients are processed. Other senders are audited and receive no reply.
+- The browser demonstration channel issues a `dch_` identity for each browser session and never accepts a client-supplied WhatsApp number. Demonstration traffic is not sent through Meta. The administrative console remains password-gated.
 - Citizen lookups for applications, benefits, and grievances are scoped to the registered demo identity. A foreign reference and a missing reference return the same citizen-facing result.
 - Administrator passwords are scrypt hashes. Sessions are random tokens stored as SHA-256 hashes. Mutating requests require the double-submit CSRF cookie and header. The board viewer role cannot change grievance status.
 - Login attempts and inbound messages are rate limited in PostgreSQL.

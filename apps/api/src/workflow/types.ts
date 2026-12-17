@@ -73,6 +73,10 @@ export interface FlowContext {
   blockId?: string;
   gpId?: string;
   villageId?: string;
+  districtName?: string;
+  blockName?: string;
+  gpName?: string;
+  villageName?: string;
   locationLabel?: string;
   description?: string;
   evidenceIds?: string[];

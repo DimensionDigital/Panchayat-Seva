@@ -41,6 +41,7 @@ services:
       API_BIND_CONTAINER: "true"
       DATABASE_URL: postgresql://panchayat:demo-only-local-db-password@postgres:5432/panchayat_seva?schema=public
       MEDIA_STORAGE_PATH: /data/evidence
+      DEMO_ORIGIN: http://127.0.0.1:3002
     ports:
       - "127.0.0.1:3001:3001"
     volumes:
@@ -59,6 +60,21 @@ services:
       NEXT_PUBLIC_API_URL: http://127.0.0.1:3001
     ports:
       - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+    profiles:
+      - full
+
+  demo:
+    build:
+      context: .
+      dockerfile: infra/docker/demo.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://127.0.0.1:3001
+    environment:
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:3001
+    ports:
+      - "127.0.0.1:3002:3002"
     depends_on:
       - api
     profiles:

@@ -66,7 +66,12 @@ export async function changeGrievanceStatus(
     const statusLabel = translate(language, `status.${input.status}`);
     const key = input.status === "resolved" || input.status === "closed" ? "notify.resolution" : input.status === "assigned" ? "notify.assignment" : "notify.status";
     const summary = translate(language, key, { reference: grievance.reference, status: statusLabel, remark: publicRemark });
-    const recipientWaId = anonymous ? grievance.channel?.waId ?? null : grievance.citizen?.registeredWaId ?? null;
+    const browserDemo = grievance.dataOrigin === "browser_demonstration";
+    const recipientWaId = browserDemo
+      ? grievance.channel?.waId ?? null
+      : anonymous
+        ? grievance.channel?.waId ?? null
+        : grievance.citizen?.registeredWaId ?? null;
     const window = recipientWaId ? await tx.channelWindow.findUnique({ where: { waId: recipientWaId } }) : null;
     const optedIn = anonymous ? true : !config.requireOptIn || Boolean(grievance.citizen?.notificationsOptIn);
     let disposition = notificationDisposition({
@@ -77,17 +82,37 @@ export async function changeGrievanceStatus(
       approvedTemplate: config.approvedTemplate,
     });
     if (disposition === "send" && !config.whatsappEnabled) disposition = "deferred_window";
-    const status = disposition === "send" ? "queued" : disposition === "skipped_opt_out" ? "skipped" : "deferred";
+    const demoRecipient = Boolean(recipientWaId && recipientWaId.startsWith("dch_"));
+    const status = demoRecipient
+      ? "sent"
+      : disposition === "send"
+        ? "queued"
+        : disposition === "skipped_opt_out"
+          ? "skipped"
+          : "deferred";
     const notification = await tx.notification.create({
       data: {
         citizenId: anonymous ? null : grievance.citizenId,
         type: input.status === "assigned" ? "assignment" : input.status === "resolved" || input.status === "closed" ? "resolution" : "status",
         status,
         summary,
-        windowOpen: disposition === "send",
+        windowOpen: demoRecipient || disposition === "send",
       },
     });
-    if (status === "queued" && recipientWaId) {
+    if (demoRecipient && recipientWaId) {
+      const channel = await tx.demoChannel.findUnique({ where: { waId: recipientWaId } });
+      if (channel && channel.status === "active") {
+        await tx.demoMessage.create({
+          data: {
+            channelId: channel.id,
+            role: "service",
+            kind: "text",
+            body: summary,
+            payload: { kind: "text", body: summary },
+          },
+        });
+      }
+    } else if (status === "queued" && recipientWaId) {
       await tx.outboundMessage.create({
         data: {
           waId: recipientWaId,

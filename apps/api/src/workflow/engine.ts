@@ -4,6 +4,7 @@ import { translate, type Language } from "../localization/i18n";
 import type { PilotStore } from "../store/types";
 import type { OutboundDraft } from "../whatsapp/limits";
 import { validateOutbound } from "../whatsapp/limits";
+import { firstTemplateProblem, parseComplaintTemplate } from "../grievance/complaint-template";
 import {
   encodeActionId,
   hasGrievanceDraft,
@@ -19,6 +20,7 @@ export interface ActionContext {
   language: Language;
   citizenId: string | null;
   workflowKey: string;
+  nodeId?: string;
   context: FlowContext;
   input?: UserInput;
   store: PilotStore;
@@ -83,7 +85,57 @@ export class WorkflowEngine {
       normalised = { kind: "action", actionId: parsed.id };
     }
 
+    if (
+      (session.nodeId === "template_fix" || session.nodeId === "template_fix_choice") &&
+      session.context.complaintTemplate
+    ) {
+      const parsed = parseComplaintTemplate(session.context.complaintTemplate);
+      const problem = firstTemplateProblem(parsed);
+      if (!problem) {
+        session.context = {
+          ...session.context,
+          category: parsed.category,
+          districtId: parsed.districtId,
+          blockId: parsed.blockId,
+          gpId: parsed.gpId,
+          villageId: parsed.villageId,
+          districtName: parsed.districtName,
+          blockName: parsed.blockName,
+          gpName: parsed.gpName,
+          villageName: parsed.villageName,
+          description: parsed.description,
+          templateFix: undefined,
+          templateMissingField: undefined,
+        };
+        return this.go(session, "attach", store, [], 0);
+      }
+      session.context = { ...session.context, templateMissingField: problem };
+      session.nodeId = problem === "category" ? "template_fix_choice" : "template_fix";
+    }
+
     const node = this.node(session);
+    if ((node.id === "district" || node.id === "block" || node.id === "gp" || node.id === "village") && normalised.kind === "text") {
+      const result = await this.run("grievance.acceptTypedLocation", session, store, normalised);
+      if (!result || result.outcome === "invalid") {
+        const messages = [result?.text ? this.draftText(result.text) : this.text(session, "grievance.location_invalid")];
+        const presented = await this.present(session, store, messages);
+        return { ...presented, close: false };
+      }
+      this.apply(session, result);
+      this.pushBack(session, node.id);
+      return this.go(session, node.transitions[result.outcome] ?? node.transitions.next, store, [], 0);
+    }
+    if (node.id === "template_fix_choice" && normalised.kind === "text") {
+      const text = normalised.text.trim();
+      if (/^\s*guided\s*$/i.test(text) || text.includes("ପଦକ୍ଷେପ")) {
+        session.context = { ...session.context, collectMode: "guided", templateFix: undefined };
+        return this.go(session, "category", store, [], 0);
+      }
+      if (!text) return this.invalid(session, store, "grievance.template_fix_invalid", false);
+      session.context = { ...session.context, templateFix: text };
+      this.pushBack(session, node.id);
+      return this.go(session, node.transitions.next, store, [], 0);
+    }
     if (node.type === "text_input") {
       if (normalised.kind !== "text") return this.invalid(session, store, "common.invalid");
       const checked = this.validateText(session.language, normalised.text, node);
@@ -232,6 +284,13 @@ export class WorkflowEngine {
 
   private async arrive(session: SessionState, store: PilotStore, messages: OutboundDraft[], hops: number): Promise<StepResult> {
     const node = this.node(session);
+    if (
+      node.id === "template_fix" &&
+      session.context.templateMissingField === "category"
+    ) {
+      session.nodeId = "template_fix_choice";
+      return this.arrive(session, store, messages, hops + 1);
+    }
     if (node.type === "exit") {
       messages.push(this.draftText(this.bodyFor(session, node)));
       session.status = "closed";
@@ -359,6 +418,7 @@ export class WorkflowEngine {
       language: session.language,
       citizenId: session.citizenId,
       workflowKey: session.workflowKey,
+      nodeId: session.nodeId,
       context: session.context,
       input,
       store,
@@ -389,6 +449,10 @@ export class WorkflowEngine {
     session.context.blockId = undefined;
     session.context.gpId = undefined;
     session.context.villageId = undefined;
+    session.context.districtName = undefined;
+    session.context.blockName = undefined;
+    session.context.gpName = undefined;
+    session.context.villageName = undefined;
     session.context.locationLabel = undefined;
     session.context.description = undefined;
     session.context.evidenceIds = [];

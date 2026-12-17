@@ -13,6 +13,7 @@ type Row = {
   citizenCode: string;
   citizenName: string;
   authority: string;
+  origin?: "browser" | "whatsapp";
   updatedAt: string;
 };
 
@@ -56,11 +57,12 @@ export default function GrievancesPage() {
       </form>
       {!data ? <p>Loading grievances…</p> : null}
       <div className="overflow-x-auto rounded-lg border border-line bg-card">
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <table className="w-full min-w-[860px] text-left text-sm">
           <thead className="border-b border-line text-ink/70">
             <tr>
               <th className="px-3 py-2 font-medium">Reference</th>
               <th className="px-3 py-2 font-medium">Type</th>
+              <th className="px-3 py-2 font-medium">Channel</th>
               <th className="px-3 py-2 font-medium">Citizen</th>
               <th className="px-3 py-2 font-medium">Category</th>
               <th className="px-3 py-2 font-medium">Status</th>
@@ -77,6 +79,7 @@ export default function GrievancesPage() {
                   </Link>
                 </td>
                 <td className="px-3 py-2">{row.mode === "anonymous" ? "Anonymous" : "Registered"}</td>
+                <td className="px-3 py-2">{row.origin === "browser" ? "Browser demonstration" : "WhatsApp"}</td>
                 <td className="px-3 py-2">
                   {row.mode === "anonymous" ? "Identity withheld" : row.citizenName}
                   {row.mode === "anonymous" ? null : <div className="text-ink/70">{row.citizenCode}</div>}

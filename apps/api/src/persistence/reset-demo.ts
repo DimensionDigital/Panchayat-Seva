@@ -19,6 +19,9 @@ export async function resetDemoData(db: Db, mediaDirectory: string): Promise<voi
     db.channelWindow.deleteMany(),
     db.conversationSession.deleteMany(),
     db.consentRecord.deleteMany(),
+    db.demoMessage.deleteMany(),
+    db.demoTurn.deleteMany(),
+    db.demoChannel.deleteMany(),
     db.demoCitizen.updateMany({
       data: { registeredWaId: null, language: null, registeredAt: null, notificationsOptIn: true },
     }),

@@ -10,6 +10,7 @@ import type { OutboundDraft } from "../whatsapp/limits";
 import { GraphSendError, isPermanentMetaFailure, permanentMetaErrorKey } from "../whatsapp/graph-status";
 import { MetaWhatsAppProvider } from "../whatsapp/meta-provider";
 import type { ParsedWebhook } from "../whatsapp/parse-webhook";
+import { isDemoChannelId, isWhatsAppWaId } from "../demo/channel-id";
 import { admitCitizen } from "./rate-limit";
 
 function unixDate(value: string): Date {
@@ -39,6 +40,18 @@ export class MessageProcessor {
 
   async accept(parsed: ParsedWebhook): Promise<void> {
     for (const message of parsed.messages) {
+      if (isDemoChannelId(message.waId) || !isWhatsAppWaId(message.waId)) {
+        await this.insertInbound({
+          wamid: message.wamid,
+          waId: message.waId,
+          phoneNumberId: parsed.phoneNumberId,
+          kind: "message",
+          messageType: message.messageType,
+          processing: "ignored",
+          error: "non_whatsapp_sender",
+        });
+        continue;
+      }
       const binding = await this.store.getTesterBinding(message.waId);
       if (!binding) {
         await this.store.audit({
@@ -287,6 +300,13 @@ export class MessageProcessor {
       const draft = asDraft(row.payload);
       try {
         if (!draft) throw new Error("outbound_invalid");
+        if (!isWhatsAppWaId(row.waId)) {
+          await this.db.outboundMessage.update({
+            where: { id: row.id },
+            data: { status: "deferred", lastError: "browser_demo_channel" },
+          });
+          continue;
+        }
         const providerMessageId = await this.provider.send(draft, row.waId);
         await this.db.outboundMessage.update({
           where: { id: row.id },

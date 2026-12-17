@@ -551,7 +551,14 @@ const grievance = workflow("grievance", "category", [
     type: "lookup",
     auto: true,
     autoAction: "grievance.parseTemplate",
-    transitions: { ok: "attach", fix: "template_fix", guided: "category" },
+    transitions: { ok: "attach", fix: "template_fix_route", guided: "category" },
+  },
+  {
+    id: "template_fix_route",
+    type: "branch",
+    auto: true,
+    autoAction: "grievance.templateFixRoute",
+    transitions: { text: "template_fix", choice: "template_fix_choice" },
   },
   {
     id: "template_fix",
@@ -568,11 +575,20 @@ const grievance = workflow("grievance", "category", [
     transitions: { next: "template_apply_fix" },
   },
   {
+    id: "template_fix_choice",
+    type: "list",
+    messageKey: "grievance.template_fix_prompt",
+    renderAction: "grievance.templateFixPrompt",
+    listButtonKey: "grievance.template_fix_choose",
+    submitAction: "grievance.setTemplateFixChoice",
+    transitions: { next: "template_apply_fix" },
+  },
+  {
     id: "template_apply_fix",
     type: "lookup",
     auto: true,
     autoAction: "grievance.applyTemplateFix",
-    transitions: { ok: "attach", fix: "template_fix", guided: "category" },
+    transitions: { ok: "attach", fix: "template_fix_route", guided: "category" },
   },
   {
     id: "category",

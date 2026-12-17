@@ -1,33 +1,32 @@
-# Agent handoff — WhatsApp intermittent outage (2026-12-16)
+# Agent handoff — client demonstration frontend (2026-12-17)
 
-Pilot remains `APP_MODE=demo`. Live model / citizen workflows unchanged.
+Pilot remains `APP_MODE=demo`. Live WhatsApp workflows, webhook signature checks, and Meta configuration were left in place.
 
-## Verified current blocker
+## Delivered
 
-Office Graph calls on 2026-12-16 ~10:12 IST returned `OAuthException` code `200`, subcode `5258005` (`API access blocked`). Last successful inbound/outbound/read receipt was 2026-12-15 ~18:00 IST. Local API, Postgres, proxy and quick tunnel were up. Public webhook verify still succeeded.
+- Open browser channel at `apps/demo`. A visit to the URL starts a session automatically.
+- Server-issued `dch_` identities, CSRF cookies, rate limits, idempotent `clientMessageId` turns, and transcript persistence.
+- `ConversationService` reuse. No second workflow engine. No Meta calls from `/demo/*`.
+- Browser grievances are marked `browser_demonstration` and labelled in the administrative grievance list.
+- Officer notices for those records stay on the demonstration channel and are not queued as WhatsApp sends.
+- Additive migration `0005_demo_channel`.
 
-## Implemented locally
+## Isolation
 
-- Permanent Meta failures fail fast (`meta_api_access_restricted` / `meta_token_invalid`).
-- After Graph probe recovers, those failed outbound rows from the last 24h are requeued.
-- Admin health shows Meta probe, last inbound/outbound/delivery, and classifies inactivity separately from outage.
-- Probe is a Graph GET; it does not send WhatsApp messages.
+- The browser cannot choose a WhatsApp sender id.
+- Restarting a demonstration session clears that channel transcript and conversation only.
+- Existing WhatsApp allowlist, webhook proxy, and tunnel configuration were not the demonstration transport.
+
+## Verification still required on the running stack
+
+Run the API unit suite, then exercise registration, OTP, the six services, anonymous complaint, photo evidence, tracking, Odia, refresh recovery, and duplicate-click prevention against the live local API. Capture mobile and desktop screenshots of the rendered chat.
 
 ## Not done without approval
 
-- Named Cloudflare tunnel / stable hostname (quick tunnel still used).
+- Public Hostinger exposure of the demonstration app.
+- Named Cloudflare tunnel or stable hostname.
 - Token regeneration or Meta restriction bypass.
-- Domain purchase or unrelated DNS changes.
 
-## Tests
+## Previous WhatsApp blocker (2026-12-16)
 
-`apps/api`: 50 pass / 0 fail on 2026-12-16.
-
-## Deploy 2026-12-16
-
-- Backup: `/home/unnamed/backups/panchayat-seva-20261216-102505.dump`
-- API image `sha256:cd361da0e2d171fe6ec768618c91e478c02c6ee520c5fb576e94d6915f58a9e3`
-- Admin image `sha256:803f74e0d8cf3eb0af39ac97d36840b6b13f38f54abc81da62c2db403ff12feb`
-- Tunnel container unchanged (`started=2026-12-15T11:32:34Z`)
-- Post-deploy Graph GET still `5258005`
-- Live Hi trace pending tester phones
+Office Graph calls returned `OAuthException` code `200`, subcode `5258005`. The demonstration channel does not depend on that Graph path.

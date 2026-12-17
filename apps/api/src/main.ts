@@ -14,7 +14,9 @@ async function main(): Promise<void> {
   await runtime.start();
   const app = await NestFactory.create(AppModule.register(runtime), { bodyParser: false });
   app.use(helmet({ contentSecurityPolicy: false }));
-  const adminOrigins = config.ADMIN_ORIGIN.split(",").map((value) => value.trim()).filter(Boolean);
+  const adminOrigins = [...config.ADMIN_ORIGIN.split(","), ...config.DEMO_ORIGIN.split(",")]
+    .map((value) => value.trim())
+    .filter(Boolean);
   app.enableCors({
     origin: adminOrigins.length <= 1 ? adminOrigins[0] ?? config.ADMIN_ORIGIN : adminOrigins,
     credentials: true,

@@ -12,11 +12,12 @@
   ],
   "scripts": {
     "secrets:generate": "node scripts/generate-secrets.mjs",
-    "dev": "npm run build --workspace=@panchayat/contracts && npm run build --workspace=@panchayat/api && concurrently -n tsc,api,admin,proxy -c blue,cyan,green,magenta \"npm run dev --workspace=@panchayat/api\" \"npm run start:watch --workspace=@panchayat/api\" \"npm run dev --workspace=@panchayat/admin\" \"npm run webhook-proxy\"",
+    "dev": "npm run build --workspace=@panchayat/contracts && npm run build --workspace=@panchayat/api && concurrently -n tsc,api,admin,demo,proxy -c blue,cyan,green,yellow,magenta \"npm run dev --workspace=@panchayat/api\" \"npm run start:watch --workspace=@panchayat/api\" \"npm run dev --workspace=@panchayat/admin\" \"npm run dev --workspace=@panchayat/demo\" \"npm run webhook-proxy\"",
     "dev:api": "npm run build --workspace=@panchayat/contracts && npm run dev --workspace=@panchayat/api",
     "dev:admin": "npm run dev --workspace=@panchayat/admin",
+    "dev:demo": "npm run dev --workspace=@panchayat/demo",
     "webhook-proxy": "node infra/webhook-proxy/server.mjs",
-    "build": "npm run build --workspace=@panchayat/contracts && npm run build --workspace=@panchayat/api && npm run build --workspace=@panchayat/admin",
+    "build": "npm run build --workspace=@panchayat/contracts && npm run build --workspace=@panchayat/api && npm run build --workspace=@panchayat/admin && npm run build --workspace=@panchayat/demo",
     "test": "npm run test --workspace=@panchayat/api",
     "db:generate": "npm run db:generate --workspace=@panchayat/api",
     "db:migrate": "npm run db:migrate --workspace=@panchayat/api",
@@ -24,7 +25,8 @@
     "demo:reset": "npm run demo:reset --workspace=@panchayat/api --",
     "admin:rotate": "npm run admin:rotate --workspace=@panchayat/api --",
     "start:api": "npm run start --workspace=@panchayat/api",
-    "start:admin": "npm run start --workspace=@panchayat/admin"
+    "start:admin": "npm run start --workspace=@panchayat/admin",
+    "start:demo": "npm run start --workspace=@panchayat/demo"
   },
   "devDependencies": {
     "concurrently": "9.2.5"

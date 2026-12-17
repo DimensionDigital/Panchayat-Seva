@@ -21,6 +21,7 @@ type Detail = {
     village: string;
     authorityId: string | null;
     authority: string;
+    origin?: "browser" | "whatsapp";
     createdAt: string;
     updatedAt: string;
     allowedNext: string[];
@@ -57,7 +58,11 @@ export default function GrievanceDetailPage() {
       });
       setPublicRemark("");
       setInternalRemark("");
-      setMessage("Status saved. The next WhatsApp tracking request will read this record.");
+      setMessage(
+        data?.grievance.origin === "browser"
+          ? "Status saved. The next tracking request in the browser demonstration will read this record."
+          : "Status saved. The next WhatsApp tracking request will read this record.",
+      );
       reload();
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Update failed");
@@ -73,6 +78,7 @@ export default function GrievanceDetailPage() {
       <div>
         <p className="text-sm text-ink/70">
           {row.mode === "anonymous" ? "Anonymous · identity withheld" : `${row.citizenCode} · ${row.citizenName}`} · {row.village}
+          {row.origin === "browser" ? " · Browser demonstration" : ""}
         </p>
         <h2 className="text-2xl font-semibold">{row.reference}</h2>
         <p className="mt-1 text-sm">

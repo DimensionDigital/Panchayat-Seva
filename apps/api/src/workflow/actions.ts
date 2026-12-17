@@ -1,9 +1,12 @@
 import { formatDay, formatWhen } from "../common/dates";
-import { grievanceCategories, type SchemeQuestion } from "../demo/synthetic-data";
+import { isDemoChannelId } from "../demo/channel-id";
+import { blocks, districts, gramPanchayats, grievanceCategories, villages, type SchemeQuestion } from "../demo/synthetic-data";
 import { evaluateEligibility, formatEligibility } from "../eligibility/evaluate";
 import {
+  cleanPlaceName,
   firstTemplateProblem,
   parseComplaintTemplate,
+  resolvePlace,
   type TemplateField,
 } from "../grievance/complaint-template";
 import { translate, type Language } from "../localization/i18n";
@@ -221,8 +224,10 @@ async function lookupIdentity(ctx: ActionContext): Promise<ActionResult> {
     profileBlockNote: citizen.blockNote[ctx.language],
     pendingCitizenId: citizen.id,
   };
-  if (citizen.registeredWaId && citizen.registeredWaId !== ctx.waId) return { outcome: "already_other", contextPatch: profile };
   if (citizen.registeredWaId === ctx.waId) return { outcome: "already_self", citizenId: citizen.id, contextPatch: profile };
+  if (citizen.registeredWaId && citizen.registeredWaId !== ctx.waId && !isDemoChannelId(ctx.waId)) {
+    return { outcome: "already_other", contextPatch: profile };
+  }
   return { outcome: "found", contextPatch: profile };
 }
 
@@ -438,7 +443,17 @@ async function setDistrict(ctx: ActionContext): Promise<ActionResult> {
   if (!districtId) return { outcome: "invalid" };
   return {
     outcome: "next",
-    contextPatch: { districtId, blockId: undefined, gpId: undefined, villageId: undefined, idempotencyKey: undefined },
+    contextPatch: {
+      districtId,
+      districtName: undefined,
+      blockId: undefined,
+      blockName: undefined,
+      gpId: undefined,
+      gpName: undefined,
+      villageId: undefined,
+      villageName: undefined,
+      idempotencyKey: undefined,
+    },
   };
 }
 
@@ -447,7 +462,15 @@ async function setBlock(ctx: ActionContext): Promise<ActionResult> {
   if (!blockId) return { outcome: "invalid" };
   return {
     outcome: "next",
-    contextPatch: { blockId, gpId: undefined, villageId: undefined, idempotencyKey: undefined },
+    contextPatch: {
+      blockId,
+      blockName: undefined,
+      gpId: undefined,
+      gpName: undefined,
+      villageId: undefined,
+      villageName: undefined,
+      idempotencyKey: undefined,
+    },
   };
 }
 
@@ -458,10 +481,82 @@ async function setGp(ctx: ActionContext): Promise<ActionResult> {
   if (villages.length === 0) {
     return {
       outcome: ctx.context.editing ? "review" : "describe",
-      contextPatch: { gpId, villageId: undefined, idempotencyKey: undefined },
+      contextPatch: { gpId, gpName: undefined, villageId: undefined, villageName: undefined, idempotencyKey: undefined },
     };
   }
-  return { outcome: "next", contextPatch: { gpId, villageId: undefined, idempotencyKey: undefined } };
+  return {
+    outcome: "next",
+    contextPatch: { gpId, gpName: undefined, villageId: undefined, villageName: undefined, idempotencyKey: undefined },
+  };
+}
+
+async function acceptTypedLocation(ctx: ActionContext): Promise<ActionResult> {
+  const text = ctx.input?.kind === "text" ? cleanPlaceName(ctx.input.text) : "";
+  if (text.length < 2 || text.length > 80) {
+    return { outcome: "invalid", text: translate(ctx.language, "grievance.location_invalid") };
+  }
+  const node = ctx.nodeId ?? "";
+  if (node === "district") {
+    const match = resolvePlace(text, districts);
+    if (match.status !== "ok") return { outcome: "invalid", text: translate(ctx.language, "grievance.location_ambiguous") };
+    return {
+      outcome: "next",
+      contextPatch: {
+        districtId: match.id,
+        districtName: text,
+        blockId: undefined,
+        blockName: undefined,
+        gpId: undefined,
+        gpName: undefined,
+        villageId: undefined,
+        villageName: undefined,
+        idempotencyKey: undefined,
+      },
+    };
+  }
+  if (node === "block") {
+    const pool = ctx.context.districtId ? blocks.filter((item) => item.districtId === ctx.context.districtId) : [];
+    const match = resolvePlace(text, pool);
+    if (match.status !== "ok") return { outcome: "invalid", text: translate(ctx.language, "grievance.location_ambiguous") };
+    return {
+      outcome: "next",
+      contextPatch: {
+        blockId: match.id,
+        blockName: text,
+        gpId: undefined,
+        gpName: undefined,
+        villageId: undefined,
+        villageName: undefined,
+        idempotencyKey: undefined,
+      },
+    };
+  }
+  if (node === "gp") {
+    const pool = ctx.context.blockId ? gramPanchayats.filter((item) => item.blockId === ctx.context.blockId) : [];
+    const match = resolvePlace(text, pool);
+    if (match.status !== "ok") return { outcome: "invalid", text: translate(ctx.language, "grievance.location_ambiguous") };
+    const catalogVillages = match.id ? await ctx.store.listVillages(match.id) : [];
+    return {
+      outcome: catalogVillages.length === 0 && !match.id ? "next" : catalogVillages.length === 0 ? (ctx.context.editing ? "review" : "describe") : "next",
+      contextPatch: {
+        gpId: match.id,
+        gpName: text,
+        villageId: undefined,
+        villageName: undefined,
+        idempotencyKey: undefined,
+      },
+    };
+  }
+  if (node === "village") {
+    const pool = ctx.context.gpId ? villages.filter((item) => item.gramPanchayatId === ctx.context.gpId) : [];
+    const match = resolvePlace(text, pool);
+    if (match.status !== "ok") return { outcome: "invalid", text: translate(ctx.language, "grievance.location_ambiguous") };
+    return {
+      outcome: ctx.context.editing ? "review" : "next",
+      contextPatch: { villageId: match.id, villageName: text, idempotencyKey: undefined },
+    };
+  }
+  return { outcome: "invalid" };
 }
 
 async function setVillage(ctx: ActionContext): Promise<ActionResult> {
@@ -469,7 +564,7 @@ async function setVillage(ctx: ActionContext): Promise<ActionResult> {
   if (!villageId) return { outcome: "invalid" };
   return {
     outcome: ctx.context.editing ? "review" : "next",
-    contextPatch: { villageId, idempotencyKey: undefined },
+    contextPatch: { villageId, villageName: undefined, idempotencyKey: undefined },
   };
 }
 
@@ -501,9 +596,22 @@ function templatePatch(parsed: ReturnType<typeof parseComplaintTemplate>): Parti
     blockId: parsed.blockId,
     gpId: parsed.gpId,
     villageId: parsed.villageId,
+    districtName: parsed.districtName,
+    blockName: parsed.blockName,
+    gpName: parsed.gpName,
+    villageName: parsed.villageName,
     description: parsed.description,
     idempotencyKey: undefined,
   };
+}
+
+function hasLocation(context: FlowContext): boolean {
+  return Boolean(
+    (context.districtId || context.districtName) &&
+      (context.blockId || context.blockName) &&
+      (context.gpId || context.gpName) &&
+      (context.villageId || context.villageName),
+  );
 }
 
 function templateOutcome(parsed: ReturnType<typeof parseComplaintTemplate>): ActionResult {
@@ -526,6 +634,68 @@ async function parseTemplate(ctx: ActionContext): Promise<ActionResult> {
     return { outcome: "guided", contextPatch: { collectMode: "guided" } };
   }
   return templateOutcome(parseComplaintTemplate(text));
+}
+
+async function templateFixRoute(ctx: ActionContext): Promise<ActionResult> {
+  return { outcome: ctx.context.templateMissingField === "category" ? "choice" : "text" };
+}
+
+function templateFixChoices(ctx: ActionContext): { id: string; title: string; value: string }[] {
+  const field = String(ctx.context.templateMissingField ?? "");
+  const language = ctx.language;
+  if (field === "category") {
+    const keys: Record<string, string> = {
+      drinking_water: "grievance.cat_water",
+      rural_infrastructure: "grievance.cat_infra",
+      scheme_complaint: "grievance.cat_scheme",
+      sanitation: "grievance.cat_sanitation",
+      other: "grievance.cat_other",
+    };
+    return (grievanceCategories as readonly string[]).map((id) => ({
+      id: `fix.cat.${id}`,
+      title: translate(language, keys[id] ?? "grievance.cat_other").slice(0, 24),
+      value: translate("en", keys[id] ?? "grievance.cat_other"),
+    }));
+  }
+  if (field === "district") {
+    return districts.map((item) => ({
+      id: `fix.${item.id}`,
+      title: (language === "or" ? item.listTitleOr : item.listTitleEn).slice(0, 24),
+      value: item.nameEn,
+    }));
+  }
+  if (field === "block") {
+    const pool = ctx.context.districtId ? blocks.filter((item) => item.districtId === ctx.context.districtId) : blocks;
+    return pool.map((item) => ({
+      id: `fix.${item.id}`,
+      title: (language === "or" ? item.listTitleOr : item.listTitleEn).slice(0, 24),
+      value: item.nameEn,
+    }));
+  }
+  if (field === "gp") {
+    const pool = ctx.context.blockId ? gramPanchayats.filter((item) => item.blockId === ctx.context.blockId) : gramPanchayats;
+    return pool.map((item) => ({
+      id: `fix.${item.id}`,
+      title: (language === "or" ? item.listTitleOr : item.listTitleEn).slice(0, 24),
+      value: item.nameEn,
+    }));
+  }
+  if (field === "village") {
+    const pool = ctx.context.gpId ? villages.filter((item) => item.gramPanchayatId === ctx.context.gpId) : villages;
+    return pool.map((item) => ({
+      id: `fix.${item.id}`,
+      title: (language === "or" ? item.listTitleOr : item.listTitleEn).slice(0, 24),
+      value: item.nameEn,
+    }));
+  }
+  return [];
+}
+
+async function setTemplateFixChoice(ctx: ActionContext): Promise<ActionResult> {
+  const id = actionId(ctx);
+  const match = templateFixChoices(ctx).find((item) => item.id === id);
+  if (!match) return { outcome: "invalid" };
+  return { outcome: "next", contextPatch: { templateFix: match.value } };
 }
 
 async function applyTemplateFix(ctx: ActionContext): Promise<ActionResult> {
@@ -562,7 +732,43 @@ async function templateFixPrompt(ctx: ActionContext): Promise<RenderResult> {
     village: "grievance.template_fix_village",
     description: "grievance.template_fix_description",
   };
-  return { text: translate(ctx.language, keyMap[field] ?? "grievance.template_fix_prompt") };
+  const parsed = parseComplaintTemplate(String(ctx.context.complaintTemplate ?? ""));
+  const labeled = {
+    category: "",
+    district: "",
+    block: "",
+    gp: "",
+    village: "",
+    description: "",
+  };
+  const source = String(ctx.context.complaintTemplate ?? "");
+  const districtLine = source.split(/\r?\n/).find((line) => /^district\s*:/i.test(line.trim()) || /^ଜିଲ୍ଲା\s*:/.test(line.trim()));
+  const blockLine = source.split(/\r?\n/).find((line) => /^block\s*:/i.test(line.trim()) || /^ବ୍ଲକ\s*:/.test(line.trim()));
+  const gpLine = source.split(/\r?\n/).find((line) => /^(gram panchayat|panchayat|gp)\s*:/i.test(line.trim()));
+  const villageLine = source.split(/\r?\n/).find((line) => /^village\s*:/i.test(line.trim()) || /^ଗାଁ\s*:/.test(line.trim()));
+  const categoryLine = source.split(/\r?\n/).find((line) => /^category\s*:/i.test(line.trim()));
+  labeled.category = categoryLine?.replace(/^[^:：]+[:：]\s*/, "").trim() ?? "";
+  labeled.district = districtLine?.replace(/^[^:：]+[:：]\s*/, "").trim() ?? "";
+  labeled.block = blockLine?.replace(/^[^:：]+[:：]\s*/, "").trim() ?? "";
+  labeled.gp = gpLine?.replace(/^[^:：]+[:：]\s*/, "").trim() ?? "";
+  labeled.village = villageLine?.replace(/^[^:：]+[:：]\s*/, "").trim() ?? "";
+  const choices = field === "category" ? templateFixChoices(ctx) : [];
+  const accepted = choices.map((item) => item.value).join(", ");
+  const text =
+    field === "category" && accepted
+      ? `${translate(ctx.language, "grievance.template_fix_category")}\n\n${translate(ctx.language, "grievance.template_fix_accepted", { accepted })}`
+      : translate(ctx.language, keyMap[field] ?? "grievance.template_fix_prompt");
+  void parsed;
+  void labeled;
+  return {
+    text,
+    rows: choices.map((item) => ({
+      id: item.id,
+      title: item.title,
+      sectionTitle: translate(ctx.language, "grievance.section"),
+    })),
+    listButton: choices.length > 0 ? translate(ctx.language, "grievance.template_fix_choose") : undefined,
+  };
 }
 
 async function beginEdit(ctx: ActionContext): Promise<ActionResult> {
@@ -784,17 +990,21 @@ async function summariseGrievance(ctx: ActionContext): Promise<RenderResult> {
 
 async function namedPlace(ctx: ActionContext, kind: "district" | "block" | "gp" | "village"): Promise<string> {
   if (kind === "district") {
+    if (ctx.context.districtName) return ctx.context.districtName;
     const rows = await ctx.store.listDistricts();
     return rows.find((item) => item.id === ctx.context.districtId)?.title[ctx.language] ?? "—";
   }
   if (kind === "block") {
+    if (ctx.context.blockName) return ctx.context.blockName;
     const rows = await ctx.store.listBlocks(ctx.context.districtId ?? "");
     return rows.find((item) => item.id === ctx.context.blockId)?.title[ctx.language] ?? "—";
   }
   if (kind === "gp") {
+    if (ctx.context.gpName) return ctx.context.gpName;
     const rows = await ctx.store.listGps(ctx.context.blockId ?? "");
     return rows.find((item) => item.id === ctx.context.gpId)?.title[ctx.language] ?? "—";
   }
+  if (ctx.context.villageName) return ctx.context.villageName;
   const rows = await ctx.store.listVillages(ctx.context.gpId ?? "");
   return rows.find((item) => item.id === ctx.context.villageId)?.title[ctx.language] ?? "—";
 }
@@ -808,24 +1018,31 @@ async function persistGrievance(ctx: ActionContext): Promise<ActionResult> {
   if (
     (!anonymous && !ctx.citizenId) ||
     !ctx.context.category ||
-    !ctx.context.districtId ||
-    !ctx.context.blockId ||
-    !ctx.context.gpId ||
-    !ctx.context.villageId ||
+    !hasLocation(ctx.context) ||
     !ctx.context.description ||
     !ctx.context.idempotencyKey
   ) {
     return { outcome: "error" };
   }
+  const [district, block, gp, village] = await Promise.all([
+    namedPlace(ctx, "district"),
+    namedPlace(ctx, "block"),
+    namedPlace(ctx, "gp"),
+    namedPlace(ctx, "village"),
+  ]);
   const created = await ctx.store.createGrievance({
     mode: anonymous ? "anonymous" : "registered",
     citizenId: anonymous ? null : ctx.citizenId,
     waId: ctx.waId,
     category: ctx.context.category,
-    districtId: ctx.context.districtId,
-    blockId: ctx.context.blockId,
-    gramPanchayatId: ctx.context.gpId,
-    villageId: ctx.context.villageId,
+    districtId: ctx.context.districtId ?? null,
+    blockId: ctx.context.blockId ?? null,
+    gramPanchayatId: ctx.context.gpId ?? null,
+    villageId: ctx.context.villageId ?? null,
+    locationDistrict: district === "—" ? ctx.context.districtName : district,
+    locationBlock: block === "—" ? ctx.context.blockName : block,
+    locationGramPanchayat: gp === "—" ? ctx.context.gpName : gp,
+    locationVillage: village === "—" ? ctx.context.villageName : village,
     description: ctx.context.description,
     evidenceIds: evidenceIdsOf(ctx),
     idempotencyKey: ctx.context.idempotencyKey,
@@ -984,15 +1201,25 @@ async function trackGrievance(ctx: ActionContext): Promise<ActionResult> {
 
 async function duplicateCheck(ctx: ActionContext): Promise<ActionResult> {
   if (ctx.workflowKey !== "grievance" || !ctx.citizenId) return { outcome: "none" };
-  if (!ctx.context.category || !ctx.context.districtId || !ctx.context.blockId || !ctx.context.gpId || !ctx.context.villageId) {
+  if (!ctx.context.category || !hasLocation(ctx.context)) {
     return { outcome: "none" };
   }
+  const [district, block, gp, village] = await Promise.all([
+    namedPlace(ctx, "district"),
+    namedPlace(ctx, "block"),
+    namedPlace(ctx, "gp"),
+    namedPlace(ctx, "village"),
+  ]);
   const similar = await ctx.store.findSimilarOpenGrievances(ctx.citizenId, {
     category: ctx.context.category,
-    districtId: ctx.context.districtId,
-    blockId: ctx.context.blockId,
-    gramPanchayatId: ctx.context.gpId,
-    villageId: ctx.context.villageId,
+    districtId: ctx.context.districtId ?? null,
+    blockId: ctx.context.blockId ?? null,
+    gramPanchayatId: ctx.context.gpId ?? null,
+    villageId: ctx.context.villageId ?? null,
+    locationDistrict: district,
+    locationBlock: block,
+    locationGramPanchayat: gp,
+    locationVillage: village,
   });
   if (similar.length === 0) return { outcome: "none" };
   const first = similar[0]!;
@@ -1191,11 +1418,14 @@ export const submitRegistry: Record<string, SubmitAction> = {
   "grievance.setBlock": setBlock,
   "grievance.setGp": setGp,
   "grievance.setVillage": setVillage,
+  "grievance.acceptTypedLocation": acceptTypedLocation,
   "grievance.beginEdit": beginEdit,
   "grievance.addressGate": addressGate,
   "grievance.chooseAddress": chooseAddress,
   "grievance.chooseCollectMode": chooseCollectMode,
   "grievance.parseTemplate": parseTemplate,
+  "grievance.templateFixRoute": templateFixRoute,
+  "grievance.setTemplateFixChoice": setTemplateFixChoice,
   "grievance.applyTemplateFix": applyTemplateFix,
   "grievance.exitChoice": exitChoice,
   "grievance.attach": attachEvidence,

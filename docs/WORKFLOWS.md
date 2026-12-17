@@ -38,7 +38,7 @@ An unanswered question or a “not sure” answer is insufficient information. I
 
 ## Locations
 
-The sample hierarchy is Khordha district, Bhubaneswar Block, two gram panchayats, and four villages. Bhubaneswar Block is labelled as a demonstration sample and is not Bhubaneswar Municipal Corporation.
+The sample hierarchy is Khordha district, Bhubaneswar Block, two gram panchayats, and four villages. Citizens may type any district, block, Gram Panchayat, and village. A catalog ID is stored only when the typed name uniquely matches the sample list. Bhubaneswar Block is labelled as a demonstration sample and is not Bhubaneswar Municipal Corporation.
 
 ## Grievance categories
 

@@ -2,7 +2,7 @@
 
 Internal WhatsApp-first citizen-service proof of concept for a board demonstration. Every citizen record is synthetic. This is not a government service and it is not production software.
 
-The citizen channel is WhatsApp. The administrative console is a local website. PostgreSQL is the system of record.
+The live citizen channel is WhatsApp. A separate invitation-gated browser app demonstrates the same conversation engine without calling Meta. The administrative console is a local website. PostgreSQL is the system of record.
 
 ## What you need
 
@@ -35,7 +35,13 @@ In a second terminal, from `apps\admin`:
 node ..\..\node_modules\next\dist\bin\next dev -H 127.0.0.1 -p 3000
 ```
 
-Open `http://127.0.0.1:3000`. Sign in with a username from `secrets\demo-admin-credentials.txt`. The API listens on `http://127.0.0.1:3001`. Neither port is published beyond this computer.
+In a third terminal, from `apps\demo`:
+
+```powershell
+node ..\..\node_modules\next\dist\bin\next dev -H 127.0.0.1 -p 3002
+```
+
+Open `http://127.0.0.1:3000`. Sign in with a username from `secrets\demo-admin-credentials.txt`. Open `http://127.0.0.1:3002` to start a browser demonstration session. No invitation code is required. The API listens on `http://127.0.0.1:3001`. These ports stay on this computer unless an authorized office deploy publishes the LAN ports.
 
 `generate-secrets.mjs` fills `ADMIN_SESSION_SECRET` and `WEBHOOK_VERIFY_TOKEN` in `.env` and does not print them. The seed writes administrator passwords only into `secrets\demo-admin-credentials.txt`. Re-running the seed does not rotate those passwords.
 
@@ -77,6 +83,7 @@ Leave `WHATSAPP_ENABLED=false` until the Meta development credentials are in `.e
 ## Further reading
 
 - `docs\ARCHITECTURE.md`
+- `docs\CLIENT-DEMO-FRONTEND.md`
 - `docs\WORKFLOWS.md`
 - `docs\BOARD-DEMONSTRATION.md`
 - `docs\SECURITY-LIMITATIONS.md`

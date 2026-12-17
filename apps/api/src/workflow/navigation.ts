@@ -54,6 +54,10 @@ export function hasGrievanceDraft(context: {
   blockId?: string;
   gpId?: string;
   villageId?: string;
+  districtName?: string;
+  blockName?: string;
+  gpName?: string;
+  villageName?: string;
   description?: string;
   evidenceIds?: string[];
 }): boolean {
@@ -63,6 +67,10 @@ export function hasGrievanceDraft(context: {
       context.blockId ||
       context.gpId ||
       context.villageId ||
+      context.districtName ||
+      context.blockName ||
+      context.gpName ||
+      context.villageName ||
       context.description ||
       (context.evidenceIds && context.evidenceIds.length > 0),
   );

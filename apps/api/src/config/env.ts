@@ -14,6 +14,9 @@ const schema = z.object({
   API_HOST: z.string().default("127.0.0.1"),
   API_PORT: z.coerce.number().int().positive().default(3001),
   ADMIN_ORIGIN: z.string().default("http://127.0.0.1:3000"),
+  DEMO_ORIGIN: z.string().default("http://127.0.0.1:3002"),
+  DEMO_CHANNEL_ENABLED: z.enum(["true", "false"]).default("true"),
+  DEMO_CHANNEL_INVITE: z.string().default(""),
   COOKIE_SECURE: z.enum(["true", "false"]).default("false"),
   WHATSAPP_ENABLED: z.enum(["true", "false"]).default("false"),
   WHATSAPP_ACCESS_TOKEN: z.string().default(""),
@@ -56,6 +59,7 @@ export type AppConfig = z.infer<typeof schema> & {
   requireOptIn: boolean;
   recipients: { waId: string; citizenCode: string | null; label: string }[];
   auth: AuthRuntimeConfig;
+  demoChannelEnabled: boolean;
 };
 
 const PLACEHOLDERS = new Set(["changeme", "change-me", "secret", "password", "replace-me", "demo"]);
@@ -115,6 +119,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     requireOptIn: data.NOTIFICATIONS_REQUIRE_OPT_IN === "true",
     recipients: parseRecipients(data.AUTHORIZED_TEST_RECIPIENTS),
     auth,
+    demoChannelEnabled: data.DEMO_CHANNEL_ENABLED === "true",
   };
 }
 

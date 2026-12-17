@@ -383,11 +383,15 @@ model Grievance {
   citizenId       String?         @map("citizen_id") @db.Uuid
   citizen         DemoCitizen?    @relation(fields: [citizenId], references: [id])
   category        String
-  districtId      String          @map("district_id")
-  blockId         String          @map("block_id")
-  gramPanchayatId String          @map("gram_panchayat_id")
-  villageId       String          @map("village_id")
-  village         Village         @relation(fields: [villageId], references: [id])
+  districtId      String?         @map("district_id")
+  blockId         String?         @map("block_id")
+  gramPanchayatId String?         @map("gram_panchayat_id")
+  villageId       String?         @map("village_id")
+  village         Village?        @relation(fields: [villageId], references: [id])
+  locationDistrict      String    @default("") @map("location_district")
+  locationBlock         String    @default("") @map("location_block")
+  locationGramPanchayat String    @default("") @map("location_gram_panchayat")
+  locationVillage       String    @default("") @map("location_village")
   description     String          @db.Text
   status          GrievanceStatus @default(submitted)
   authorityId     String?         @map("authority_id")
@@ -650,4 +654,48 @@ model FaqAskLog {
 
   @@index([createdAt])
   @@map("faq_ask_logs")
+}
+
+model DemoChannel {
+  id            String        @id @default(uuid()) @db.Uuid
+  waId          String        @unique @map("wa_id")
+  tokenHash     String        @unique @map("token_hash")
+  csrfTokenHash String        @map("csrf_token_hash")
+  status        String        @default("active")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt    DateTime      @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt     DateTime      @map("expires_at") @db.Timestamptz(6)
+  turns         DemoTurn[]
+  messages      DemoMessage[]
+
+  @@index([status, expiresAt])
+  @@map("demo_channels")
+}
+
+model DemoTurn {
+  id              String        @id @default(uuid()) @db.Uuid
+  channelId       String        @map("channel_id") @db.Uuid
+  channel         DemoChannel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  clientMessageId String        @map("client_message_id")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  messages        DemoMessage[]
+
+  @@unique([channelId, clientMessageId])
+  @@map("demo_turns")
+}
+
+model DemoMessage {
+  id        String      @id @default(uuid()) @db.Uuid
+  channelId String      @map("channel_id") @db.Uuid
+  channel   DemoChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  turnId    String?     @map("turn_id") @db.Uuid
+  turn      DemoTurn?   @relation(fields: [turnId], references: [id], onDelete: SetNull)
+  role      String
+  kind      String
+  body      String      @db.Text
+  payload   Json
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([channelId, createdAt])
+  @@map("demo_messages")
 }

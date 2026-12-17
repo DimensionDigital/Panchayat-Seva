@@ -21,10 +21,18 @@ export interface ParsedComplaintTemplate {
   blockId?: string;
   gpId?: string;
   villageId?: string;
+  districtName?: string;
+  blockName?: string;
+  gpName?: string;
+  villageName?: string;
   description?: string;
   missing: TemplateField[];
   ambiguous: TemplateField[];
   invalid: TemplateField[];
+}
+
+export function cleanPlaceName(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim();
 }
 
 const FIELD_ALIASES: Record<TemplateField, string[]> = {
@@ -110,24 +118,26 @@ function matchCategory(raw: string | undefined): GrievanceCategory | "ambiguous"
   return undefined;
 }
 
-function matchPlace<T extends { id: string; nameEn: string; nameOr: string; listTitleEn?: string; listTitleOr?: string }>(
+export function resolvePlace<T extends { id: string; nameEn: string; nameOr: string; listTitleEn?: string; listTitleOr?: string }>(
   raw: string | undefined,
   items: T[],
-): { id?: string; status: "ok" | "missing" | "ambiguous" | "invalid" } {
-  if (!raw?.trim()) return { status: "missing" };
-  const needle = normalize(raw);
+): { id?: string; name?: string; status: "ok" | "missing" | "ambiguous" | "invalid" } {
+  const name = cleanPlaceName(raw ?? "");
+  if (!name) return { status: "missing" };
+  if (name.length < 2 || name.length > 80) return { status: "invalid", name };
+  const needle = normalize(name);
   const hits = items.filter((item) => {
     const candidates = [item.nameEn, item.nameOr, item.listTitleEn, item.listTitleOr]
       .filter(Boolean)
       .map((value) => normalize(String(value)));
     return candidates.some((value) => value === needle || value.includes(needle) || needle.includes(value));
   });
-  if (hits.length === 1) return { id: hits[0].id, status: "ok" };
-  if (hits.length > 1) return { status: "ambiguous" };
-  return { status: "invalid" };
+  if (hits.length === 1) return { id: hits[0].id, name, status: "ok" };
+  if (hits.length > 1) return { name, status: "ambiguous" };
+  return { name, status: "ok" };
 }
 
-/** Deterministic labeled-template parser. Never invents location IDs. */
+/** Deterministic labeled-template parser. Catalog IDs are attached only on a unique match. */
 export function parseComplaintTemplate(text: string): ParsedComplaintTemplate {
   const labeled = extractLabeledFields(text);
   const missing: TemplateField[] = [];
@@ -141,36 +151,52 @@ export function parseComplaintTemplate(text: string): ParsedComplaintTemplate {
   else if (!categoryMatch) invalid.push("category");
   else category = categoryMatch;
 
-  const district = matchPlace(labeled.district, districts);
+  const district = resolvePlace(labeled.district, districts);
   let districtId: string | undefined;
+  let districtName: string | undefined;
   if (district.status === "missing") missing.push("district");
   else if (district.status === "ambiguous") ambiguous.push("district");
   else if (district.status === "invalid") invalid.push("district");
-  else districtId = district.id;
+  else {
+    districtId = district.id;
+    districtName = district.name;
+  }
 
-  const blockPool = districtId ? blocks.filter((item) => item.districtId === districtId) : blocks;
-  const block = matchPlace(labeled.block, blockPool);
+  const blockPool = districtId ? blocks.filter((item) => item.districtId === districtId) : [];
+  const block = resolvePlace(labeled.block, blockPool);
   let blockId: string | undefined;
+  let blockName: string | undefined;
   if (block.status === "missing") missing.push("block");
   else if (block.status === "ambiguous") ambiguous.push("block");
   else if (block.status === "invalid") invalid.push("block");
-  else blockId = block.id;
+  else {
+    blockId = block.id;
+    blockName = block.name;
+  }
 
-  const gpPool = blockId ? gramPanchayats.filter((item) => item.blockId === blockId) : gramPanchayats;
-  const gp = matchPlace(labeled.gp, gpPool);
+  const gpPool = blockId ? gramPanchayats.filter((item) => item.blockId === blockId) : [];
+  const gp = resolvePlace(labeled.gp, gpPool);
   let gpId: string | undefined;
+  let gpName: string | undefined;
   if (gp.status === "missing") missing.push("gp");
   else if (gp.status === "ambiguous") ambiguous.push("gp");
   else if (gp.status === "invalid") invalid.push("gp");
-  else gpId = gp.id;
+  else {
+    gpId = gp.id;
+    gpName = gp.name;
+  }
 
-  const villagePool = gpId ? villages.filter((item) => item.gramPanchayatId === gpId) : villages;
-  const village = matchPlace(labeled.village, villagePool);
+  const villagePool = gpId ? villages.filter((item) => item.gramPanchayatId === gpId) : [];
+  const village = resolvePlace(labeled.village, villagePool);
   let villageId: string | undefined;
+  let villageName: string | undefined;
   if (village.status === "missing") missing.push("village");
   else if (village.status === "ambiguous") ambiguous.push("village");
   else if (village.status === "invalid") invalid.push("village");
-  else villageId = village.id;
+  else {
+    villageId = village.id;
+    villageName = village.name;
+  }
 
   const description = labeled.description?.trim();
   if (!description || description.length < 15) missing.push("description");
@@ -182,6 +208,10 @@ export function parseComplaintTemplate(text: string): ParsedComplaintTemplate {
     blockId,
     gpId,
     villageId,
+    districtName,
+    blockName,
+    gpName,
+    villageName,
     description: description && description.length >= 15 && description.length <= 800 ? description : undefined,
     missing,
     ambiguous,

@@ -34,16 +34,19 @@ Description:
     assert.equal(parsed.villageId, "vil-haripur");
   });
 
-  it("rejects an unknown location without guessing", () => {
+  it("accepts a typed place that is outside the sample list", () => {
     const parsed = parseComplaintTemplate(`
 Category: Other
 District: Cuttack
-Block: Bhubaneswar Block
-Gram Panchayat: Haripur
-Village: Haripur
+Block: Barpali
+Gram Panchayat: Barpali
+Village: Barpali
 Description: Community well needs repair after the recent storm damage.
 `);
-    assert.equal(firstTemplateProblem(parsed), "district");
-    assert.deepEqual(parsed.invalid, ["district"]);
+    assert.equal(firstTemplateProblem(parsed), null);
+    assert.equal(parsed.districtName, "Cuttack");
+    assert.equal(parsed.districtId, undefined);
+    assert.equal(parsed.blockName, "Barpali");
+    assert.equal(parsed.villageName, "Barpali");
   });
 });

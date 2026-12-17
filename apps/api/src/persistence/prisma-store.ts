@@ -1,5 +1,6 @@
 import type { AuthService } from "../auth/auth-service";
 import { referenceCode, senderKey, senderKeyMatches } from "../common/crypto";
+import { isDemoChannelId, isWhatsAppWaId } from "../demo/channel-id";
 import { NOTICE_VERSION, authorityForCategory } from "../demo/synthetic-data";
 import type { SchemeQuestion, SchemeRule } from "../demo/synthetic-data";
 import { matchFaqEntries } from "../faq/match";
@@ -79,7 +80,12 @@ export class PrismaPilotStore implements PilotStore {
       where: { waId },
       include: { citizen: true },
     });
-    if (!tester?.enabled) return null;
+    if (!tester?.enabled) {
+      if (!isDemoChannelId(waId)) return null;
+      const channel = await this.db.demoChannel.findUnique({ where: { waId } });
+      if (!channel || channel.status !== "active" || channel.expiresAt.getTime() <= Date.now()) return null;
+      return { allowed: true };
+    }
     return { allowed: true, defaultCitizenCode: tester.citizen?.code };
   }
 
@@ -143,6 +149,13 @@ export class PrismaPilotStore implements PilotStore {
         const citizen = await tx.demoCitizen.findUnique({ where: { code: input.code } });
         if (!citizen) return "not_allowed" as const;
         if (citizen.registeredWaId === input.waId) return "already_self" as const;
+        if (isDemoChannelId(input.waId)) {
+          // Browser demonstration sessions must not rewrite WhatsApp registration metadata.
+          if (citizen.registeredWaId && isWhatsAppWaId(citizen.registeredWaId)) return "ok" as const;
+          if (citizen.registeredWaId && isDemoChannelId(citizen.registeredWaId) && citizen.registeredWaId !== input.waId) {
+            return "ok" as const;
+          }
+        }
         await tx.demoCitizen.update({
           where: { id: citizen.id },
           data: { registeredWaId: input.waId, language: input.language, registeredAt: new Date() },
@@ -363,6 +376,12 @@ export class PrismaPilotStore implements PilotStore {
         const authorityId = authorityForCategory(input.category);
         const authority = await tx.authority.findUnique({ where: { id: authorityId } });
         const reference = referenceCode("GRV");
+        const [district, block, gp, village] = await Promise.all([
+          input.districtId ? tx.district.findUnique({ where: { id: input.districtId } }) : null,
+          input.blockId ? tx.block.findUnique({ where: { id: input.blockId } }) : null,
+          input.gramPanchayatId ? tx.gramPanchayat.findUnique({ where: { id: input.gramPanchayatId } }) : null,
+          input.villageId ? tx.village.findUnique({ where: { id: input.villageId } }) : null,
+        ]);
         const grievance = await tx.grievance.create({
           data: {
             reference,
@@ -370,14 +389,19 @@ export class PrismaPilotStore implements PilotStore {
             dedupeKey,
             citizenId: anonymous ? null : input.citizenId,
             category: input.category,
-            districtId: input.districtId,
-            blockId: input.blockId,
-            gramPanchayatId: input.gramPanchayatId,
-            villageId: input.villageId,
+            districtId: input.districtId || null,
+            blockId: input.blockId || null,
+            gramPanchayatId: input.gramPanchayatId || null,
+            villageId: input.villageId || null,
+            locationDistrict: input.locationDistrict?.trim() || district?.nameEn || "",
+            locationBlock: input.locationBlock?.trim() || block?.nameEn || "",
+            locationGramPanchayat: input.locationGramPanchayat?.trim() || gp?.nameEn || "",
+            locationVillage: input.locationVillage?.trim() || village?.nameEn || "",
             description: input.description,
             status: "submitted",
             authorityId: authority?.id,
             idempotencyKey: input.idempotencyKey,
+            dataOrigin: isDemoChannelId(input.waId) ? "browser_demonstration" : "synthetic_demonstration",
           },
         });
         await tx.grievanceEvent.create({
@@ -386,6 +410,15 @@ export class PrismaPilotStore implements PilotStore {
         if (anonymous) {
           await tx.grievanceChannel.create({
             data: { grievanceId: grievance.id, senderKey: key, waId: input.waId, language: input.language },
+          });
+        } else if (isDemoChannelId(input.waId)) {
+          await tx.grievanceChannel.create({
+            data: {
+              grievanceId: grievance.id,
+              senderKey: senderKey(this.senderSecret, input.waId),
+              waId: input.waId,
+              language: input.language,
+            },
           });
         }
         const evidenceIds = input.evidenceIds ?? [];
@@ -482,7 +515,17 @@ export class PrismaPilotStore implements PilotStore {
 
   async findSimilarOpenGrievances(
     citizenId: string,
-    input: { category: string; districtId: string; blockId: string; gramPanchayatId: string; villageId: string },
+    input: {
+      category: string;
+      districtId?: string | null;
+      blockId?: string | null;
+      gramPanchayatId?: string | null;
+      villageId?: string | null;
+      locationDistrict?: string;
+      locationBlock?: string;
+      locationGramPanchayat?: string;
+      locationVillage?: string;
+    },
   ): Promise<GrievanceView[]> {
     const rows = await this.db.grievance.findMany({
       where: {
@@ -490,10 +533,19 @@ export class PrismaPilotStore implements PilotStore {
         mode: "registered",
         status: { in: [...ACTIVE_STATUSES] },
         category: input.category,
-        districtId: input.districtId,
-        blockId: input.blockId,
-        gramPanchayatId: input.gramPanchayatId,
-        villageId: input.villageId,
+        ...(input.villageId
+          ? {
+              districtId: input.districtId,
+              blockId: input.blockId,
+              gramPanchayatId: input.gramPanchayatId,
+              villageId: input.villageId,
+            }
+          : {
+              locationDistrict: { equals: input.locationDistrict ?? "", mode: "insensitive" },
+              locationBlock: { equals: input.locationBlock ?? "", mode: "insensitive" },
+              locationGramPanchayat: { equals: input.locationGramPanchayat ?? "", mode: "insensitive" },
+              locationVillage: { equals: input.locationVillage ?? "", mode: "insensitive" },
+            }),
       },
       include: { authority: true },
       orderBy: { updatedAt: "desc" },
@@ -540,10 +592,14 @@ export class PrismaPilotStore implements PilotStore {
     status: string;
     updatedAt: Date;
     publicRemarks: string;
-    districtId?: string;
-    blockId?: string;
-    gramPanchayatId?: string;
-    villageId?: string;
+    districtId?: string | null;
+    blockId?: string | null;
+    gramPanchayatId?: string | null;
+    villageId?: string | null;
+    locationDistrict?: string;
+    locationBlock?: string;
+    locationGramPanchayat?: string;
+    locationVillage?: string;
     description?: string;
     authority?: { nameEn: string; nameOr: string } | null;
   }): GrievanceView {
@@ -555,10 +611,14 @@ export class PrismaPilotStore implements PilotStore {
       authorityName: pair(grievance.authority?.nameEn ?? "", grievance.authority?.nameOr ?? ""),
       updatedAt: grievance.updatedAt.toISOString(),
       publicRemarks: grievance.publicRemarks,
-      districtId: grievance.districtId,
-      blockId: grievance.blockId,
-      gramPanchayatId: grievance.gramPanchayatId,
-      villageId: grievance.villageId,
+      districtId: grievance.districtId ?? undefined,
+      blockId: grievance.blockId ?? undefined,
+      gramPanchayatId: grievance.gramPanchayatId ?? undefined,
+      villageId: grievance.villageId ?? undefined,
+      locationDistrict: grievance.locationDistrict,
+      locationBlock: grievance.locationBlock,
+      locationGramPanchayat: grievance.locationGramPanchayat,
+      locationVillage: grievance.locationVillage,
       description: grievance.description,
     };
   }

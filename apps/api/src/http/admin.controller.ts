@@ -16,11 +16,13 @@ import { listRecipients, normalizeWaId, setRecipientEnabled, upsertRecipient } f
 import { consumeRate } from "../queue/rate-limit";
 import { PilotRuntime } from "../runtime";
 import { classifyMetaAccess, classifyServiceHealth } from "../whatsapp/graph-status";
+import { isDemoChannelId } from "../demo/channel-id";
 
 const SESSION_MS = 12 * 60 * 60 * 1000;
 
 function maskWa(value: string | null): string | null {
   if (!value) return null;
+  if (isDemoChannelId(value)) return "Browser demonstration";
   return value.length <= 4 ? "••••" : `••••${value.slice(-4)}`;
 }
 
@@ -163,7 +165,7 @@ export class AdminController {
         ...(status ? { status } : {}),
         ...(q ? { reference: { contains: q, mode: "insensitive" } } : {}),
       },
-      include: { citizen: true, authority: true },
+      include: { citizen: true, authority: true, channel: true },
       orderBy: { updatedAt: "desc" },
       take: 100,
     });
@@ -177,6 +179,7 @@ export class AdminController {
         citizenCode: row.mode === "anonymous" ? "" : (row.citizen?.code ?? ""),
         citizenName: row.mode === "anonymous" ? "" : (row.citizen?.fullNameEn ?? ""),
         authority: row.authority?.nameEn ?? "",
+        origin: row.dataOrigin === "browser_demonstration" ? "browser" : "whatsapp",
         updatedAt: row.updatedAt.toISOString(),
         createdAt: row.createdAt.toISOString(),
       })),
@@ -213,9 +216,10 @@ export class AdminController {
         mode: row.mode,
         citizenCode: row.mode === "anonymous" ? "" : (row.citizen?.code ?? ""),
         citizenName: row.mode === "anonymous" ? "" : (row.citizen?.fullNameEn ?? ""),
-        village: row.mode === "anonymous" ? row.village.nameEn : (row.citizen?.village.nameEn ?? row.village.nameEn),
+        village: row.locationVillage || row.village?.nameEn || row.citizen?.village.nameEn || "",
         authorityId: row.authorityId,
         authority: row.authority?.nameEn ?? "",
+        origin: row.dataOrigin === "browser_demonstration" ? "browser" : "whatsapp",
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
         allowedNext: allowedTransitions(row.status),

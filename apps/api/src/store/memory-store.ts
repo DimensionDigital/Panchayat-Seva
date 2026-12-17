@@ -1,4 +1,5 @@
 import { referenceCode } from "../common/crypto";
+import { isDemoChannelId, isWhatsAppWaId } from "../demo/channel-id";
 import { faqCategories, faqEntries } from "../demo/faq-data";
 import { NOTICE_VERSION } from "../demo/synthetic-data";
 import {
@@ -113,7 +114,8 @@ export class MemoryStore implements PilotStore {
   }
 
   async getTesterBinding(waId: string): Promise<{ allowed: true; defaultCitizenCode?: string } | null> {
-    return this.allowedWa.has(waId) ? { allowed: true } : null;
+    if (this.allowedWa.has(waId) || isDemoChannelId(waId)) return { allowed: true };
+    return null;
   }
 
   async getCitizenByCode(code: string): Promise<CitizenView | "unavailable" | null> {
@@ -248,10 +250,13 @@ export class MemoryStore implements PilotStore {
 
   async registerCitizen(input: { waId: string; code: string; language: Language }) {
     if (this.departmentDown) return "unavailable" as const;
-    if (!this.allowedWa.has(input.waId)) return "not_allowed" as const;
+    if (!this.allowedWa.has(input.waId) && !isDemoChannelId(input.waId)) return "not_allowed" as const;
     const citizen = this.citizens.find((item) => item.code === input.code);
     if (!citizen) return "not_allowed" as const;
     if (citizen.registeredWaId === input.waId) return "already_self" as const;
+    if (isDemoChannelId(input.waId) && citizen.registeredWaId && (isWhatsAppWaId(citizen.registeredWaId) || isDemoChannelId(citizen.registeredWaId))) {
+      return "ok" as const;
+    }
     citizen.registeredWaId = input.waId;
     citizen.language = input.language;
     await this.audit({
@@ -415,10 +420,14 @@ export class MemoryStore implements PilotStore {
       reference: referenceCode("GRV"),
       category: input.category,
       description: input.description,
-      districtId: input.districtId,
-      blockId: input.blockId,
-      gramPanchayatId: input.gramPanchayatId,
-      villageId: input.villageId,
+      districtId: input.districtId ?? undefined,
+      blockId: input.blockId ?? undefined,
+      gramPanchayatId: input.gramPanchayatId ?? undefined,
+      villageId: input.villageId ?? undefined,
+      locationDistrict: input.locationDistrict || districts.find((item) => item.id === input.districtId)?.nameEn || "",
+      locationBlock: input.locationBlock || blocks.find((item) => item.id === input.blockId)?.nameEn || "",
+      locationGramPanchayat: input.locationGramPanchayat || gramPanchayats.find((item) => item.id === input.gramPanchayatId)?.nameEn || "",
+      locationVillage: input.locationVillage || villages.find((item) => item.id === input.villageId)?.nameEn || "",
       submittedAt: now,
       status: "submitted",
       authorityId,
@@ -467,18 +476,32 @@ export class MemoryStore implements PilotStore {
 
   async findSimilarOpenGrievances(
     citizenId: string,
-    input: { category: string; districtId: string; blockId: string; gramPanchayatId: string; villageId: string },
+    input: {
+      category: string;
+      districtId?: string | null;
+      blockId?: string | null;
+      gramPanchayatId?: string | null;
+      villageId?: string | null;
+      locationDistrict?: string;
+      locationBlock?: string;
+      locationGramPanchayat?: string;
+      locationVillage?: string;
+    },
   ): Promise<GrievanceView[]> {
+    const same = (storedId: string | undefined, storedLabel: string | undefined, inputId: string | null | undefined, inputLabel: string | undefined) => {
+      if (inputId && storedId) return storedId === inputId;
+      return (storedLabel ?? "").trim().toLowerCase() === (inputLabel ?? "").trim().toLowerCase() && Boolean((inputLabel ?? "").trim());
+    };
     return this.grievances.filter(
       (item) =>
         item.citizenId === citizenId &&
         item.mode === "registered" &&
         ACTIVE_STATUSES.has(item.status) &&
         item.category === input.category &&
-        item.districtId === input.districtId &&
-        item.blockId === input.blockId &&
-        item.gramPanchayatId === input.gramPanchayatId &&
-        item.villageId === input.villageId,
+        same(item.districtId, item.locationDistrict, input.districtId, input.locationDistrict) &&
+        same(item.blockId, item.locationBlock, input.blockId, input.locationBlock) &&
+        same(item.gramPanchayatId, item.locationGramPanchayat, input.gramPanchayatId, input.locationGramPanchayat) &&
+        same(item.villageId, item.locationVillage, input.villageId, input.locationVillage),
     );
   }
 

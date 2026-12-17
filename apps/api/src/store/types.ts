@@ -63,6 +63,10 @@ export interface GrievanceView {
   blockId?: string;
   gramPanchayatId?: string;
   villageId?: string;
+  locationDistrict?: string;
+  locationBlock?: string;
+  locationGramPanchayat?: string;
+  locationVillage?: string;
   description?: string;
 }
 
@@ -91,10 +95,14 @@ export interface CreateGrievanceInput {
   citizenId: string | null;
   waId: string;
   category: string;
-  districtId: string;
-  blockId: string;
-  gramPanchayatId: string;
-  villageId: string;
+  districtId?: string | null;
+  blockId?: string | null;
+  gramPanchayatId?: string | null;
+  villageId?: string | null;
+  locationDistrict?: string;
+  locationBlock?: string;
+  locationGramPanchayat?: string;
+  locationVillage?: string;
   description: string;
   evidenceIds?: string[];
   idempotencyKey: string;
@@ -174,7 +182,17 @@ export interface PilotStore {
   listGrievanceHistory(citizenId: string): Promise<GrievanceView[] | "unavailable">;
   findSimilarOpenGrievances(
     citizenId: string,
-    input: { category: string; districtId: string; blockId: string; gramPanchayatId: string; villageId: string },
+    input: {
+      category: string;
+      districtId?: string | null;
+      blockId?: string | null;
+      gramPanchayatId?: string | null;
+      villageId?: string | null;
+      locationDistrict?: string;
+      locationBlock?: string;
+      locationGramPanchayat?: string;
+      locationVillage?: string;
+    },
   ): Promise<GrievanceView[]>;
   listFaqCategories(): Promise<FaqCategoryView[]>;
   listFaqEntries(categoryId: string): Promise<FaqEntryView[]>;

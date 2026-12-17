@@ -15,7 +15,7 @@ if (!existsSync(envPath)) {
 }
 
 const secret = () => randomBytes(32).toString("base64url");
-const keys = ["ADMIN_SESSION_SECRET", "WEBHOOK_VERIFY_TOKEN"];
+const keys = ["ADMIN_SESSION_SECRET", "WEBHOOK_VERIFY_TOKEN", "DEMO_CHANNEL_INVITE"];
 let text = readFileSync(envPath, "utf8");
 let changed = false;
 
